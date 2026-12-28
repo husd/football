@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="快乐踢球" />
+  <link rel="manifest" href="./manifest.json" />
+  <title>小球员第一视角足球闯关 Demo</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <!-- Drag/Flick Aim Overlay SVG -->
+  <svg id="aim-overlay" aria-hidden="true">
+    <defs>
+      <marker id="aim-arrow" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+        <path d="M0,0 L8,4 L0,8 Z" fill="#fff275" />
+      </marker>
+    </defs>
+    <line id="aim-line" x1="0" y1="0" x2="0" y2="0" stroke="#fff275" stroke-width="6" stroke-dasharray="12 10" stroke-linecap="round" marker-end="url(#aim-arrow)" class="hidden" />
+  </svg>
+
+  <!-- Top HUD -->
+  <header id="hud-top">
+    <div class="hud-left">
+      <div id="stars-box" title="进球星星奖励">
+        <span class="star-icon">⭐</span>
+        <span id="star-count">0</span>
+      </div>
+      <div id="mode-pill" class="pill-btn" role="button" tabindex="0">
+        🎓 学习模式(关键暂停)
+      </div>
+    </div>
+
+    <div class="hud-center">
+      <button id="btn-voice-replay" class="circle-btn blue-speaker" title="重听语音提示" aria-label="语音提示">
+        🔊
+      </button>
+    </div>
+
+    <div class="hud-right">
+      <button id="btn-camera" class="pill-btn" title="切换第一人称/空中教学视角">
+        🦅 空中视角
+      </button>
+      <button id="btn-pause" class="pill-btn" title="随时暂停或继续">
+        ⏸ 暂停
+      </button>
+      <button id="btn-settings" class="circle-btn gear-btn" title="家长难度与过人率设置">
+        ⚙️
+      </button>
+    </div>
+  </header>
+
+  <!-- Kid-friendly Prompt Banner -->
+  <div id="prompt-banner" class="hidden">
+    <span id="prompt-icon">👀</span>
+    <span id="prompt-text">左右滑屏转头看队友，点草地跑动，点队友传球！</span>
+  </div>
+
+  <!-- Off-screen Teammate Indicators & Quick Head-Turn Controls -->
+  <div id="look-controls-layer">
+    <div id="edge-left-stack" class="edge-stack left"></div>
+    <div id="edge-right-stack" class="edge-stack right"></div>
+
+    <button id="btn-turn-left" class="turn-pad left" title="向左转头 (键盘 ← 或 A)">◀ 左看</button>
+    <button id="btn-turn-right" class="turn-pad right" title="向右转头 (键盘 → 或 D)">右看 ▶</button>
+    <button id="btn-look-goal" class="look-goal-pill hidden" title="转头回正看向对方球门">🥅 回看球门</button>
+    <button id="btn-shoot-now" class="shoot-float-btn hidden" title="直接起脚射门（也可直接点球门）">⚽ 起脚射门！</button>
+  </div>
+
+  <!-- Quick Live Toast (non-blocking praise e.g. 1v1 dribble success!) -->
+  <div id="live-toast" class="live-toast hidden">✨ 漂亮变向过人！快去门前射门！</div>
+
+  <!-- Start / Welcome Screen (unlocks iPad Web Audio & Chinese Voice) -->
+  <div id="welcome-modal" class="modal-backdrop">
+    <div class="modal-card welcome-card">
+      <div class="welcome-badge">⚽ U6 五人制真实比例 (26m×16m)</div>
+      <h1>快乐踢球小闯关</h1>
+      <p class="welcome-desc">
+        <strong>怎么操作：</strong><br />
+        👀 <strong>左右滑屏幕（或点左看/右看、按 ← → 键）</strong>：像在真球场一样<strong>左右转头</strong>观察队友在哪！<br />
+        🌱 <strong>轻点任意草地</strong>：往那儿跑！（有球带球跑，没球冲刺跑位）<br />
+        👧 <strong>轻点粉衣好朋友</strong>：传球给她！（没球时点她招手要球）<br />
+        🥅 <strong>轻点对方球门</strong>：起脚射门！
+      </p>
+      <div class="quick-mode-row">
+        <button class="mode-choice active" data-mode="learn">🎓 学习模式（关键时刻暂停）</button>
+        <button class="mode-choice" data-mode="play">⚡ 畅玩模式（全程不暂停）</button>
+      </div>
+      <button id="btn-start-game" class="primary-big-btn">开始踢球 ▶</button>
+    </div>
+  </div>
+
+  <!-- Round Feedback Toast / Next Round Card -->
+  <div id="feedback-card" class="feedback-card hidden">
+    <div id="feedback-emoji" class="feedback-emoji">🎉</div>
+    <div class="feedback-body">
+      <div id="feedback-title" class="feedback-title">漂亮配合进球！</div>
+      <div id="feedback-detail" class="feedback-detail">传给空位好朋友再跑位接球射门，太棒啦！</div>
+    </div>
+    <div class="feedback-actions">
+      <button id="btn-toggle-aerial-review" class="secondary-btn">🦅 看空中视角</button>
+      <button id="btn-next-round" class="next-btn">下一球 ▶</button>
+    </div>
+  </div>
+
+  <!-- Parent Settings Drawer / Modal -->
+  <div id="settings-modal" class="modal-backdrop hidden">
+    <div class="modal-card settings-card">
+      <div class="settings-header">
+        <h2>⚙️ 家长设置（难度与过人成功率）</h2>
+        <button id="btn-close-settings" class="close-btn">✕</button>
+      </div>
+
+      <div class="setting-group">
+        <label class="group-label">1. 节奏模式</label>
+        <div class="segmented-row" id="seg-mode">
+          <button data-val="learn" class="seg-btn active">🎓 学习模式（关键时刻暂停）</button>
+          <button data-val="play" class="seg-btn">⚡ 畅玩模式（不自动暂停）</button>
+        </div>
+      </div>
+
+      <div class="setting-group">
+        <label class="group-label">2. 对抗难度（影响对手真实跑速 m/s、包夹协防与默认过人率）</label>
+        <div class="segmented-row" id="seg-difficulty">
+          <button data-val="low" class="seg-btn">🟢 低难度(1.9m/s)</button>
+          <button data-val="mid" class="seg-btn active">🟡 中难度(2.6m/s)</button>
+          <button data-val="high" class="seg-btn">🔴 高难度(3.4m/s 必配合)</button>
+        </div>
+      </div>
+
+      <div class="setting-group">
+        <label class="group-label">3. 带球遭遇防守时的过人成功率（可自由微调）</label>
+        <div class="slider-row">
+          <span>面对 <strong>1人</strong> 防守成功率</span>
+          <div class="slider-ctrl">
+            <input type="range" id="slider-p1" min="0" max="100" step="5" value="55" />
+            <span id="val-p1" class="pct-badge">55%</span>
+          </div>
+        </div>
+        <div class="slider-row">
+          <span>面对 <strong>2人</strong> 包夹成功率</span>
+          <div class="slider-ctrl">
+            <input type="range" id="slider-p2" min="0" max="100" step="5" value="15" />
+            <span id="val-p2" class="pct-badge">15%</span>
+          </div>
+        </div>
+        <div class="slider-row">
+          <span>面对 <strong>3人</strong> 围堵成功率</span>
+          <div class="slider-ctrl">
+            <input type="range" id="slider-p3" min="0" max="100" step="5" value="0" />
+            <span id="val-p3" class="pct-badge">0%</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="setting-group inline-switch">
+        <span>🔊 中文语音引导播报</span>
+        <input type="checkbox" id="chk-voice" checked />
+      </div>
+
+      <div class="setting-group inline-switch">
+        <span>🔄 反转左右滑屏转头方向</span>
+        <input type="checkbox" id="chk-invert-look" />
+      </div>
+
+      <div class="settings-footer">
+        <button id="btn-apply-restart" class="primary-big-btn small">保存并重新开球 ⚽</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confetti Canvas for Goal Celebration -->
+  <canvas id="confetti-canvas"></canvas>
+
+  <!-- Load local Three.js first (fast offline on LAN/China Wi-Fi), sequential fallback to domestic CDN -->
+  <script src="./three.min.js"></script>
+  <script>
+    (function () {
+      function bootGame() {
+        var s = document.createElement("script");
+        s.src = "./game.js";
+        document.body.appendChild(s);
+      }
+      if (typeof THREE !== "undefined") {
+        bootGame();
+      } else {
+        var cdn = document.createElement("script");
+        cdn.src = "https://registry.npmmirror.com/three/0.128.0/files/build/three.min.js";
+        cdn.onload = bootGame;
+        document.body.appendChild(cdn);
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+{
+  "name": "小球员第一视角闯关",
+  "short_name": "快乐踢球",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#5cc3ff",
+  "theme_color": "#4ab3f4"
+}
